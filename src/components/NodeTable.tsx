@@ -1,11 +1,11 @@
 import { memo } from "react"
 
 import { PingCell, type OpenNode } from "@/components/CardPing"
-import { Country, daysLeft, deployed, monthUsage } from "@/components/NodeCard"
+import { Country, daysLeft, deployed, monthUsage, RemarkTags } from "@/components/NodeCard"
 import { Card } from "@/components/ui/card"
 import type { Node } from "@/lib/api"
 import { convert, remaining, type Rates } from "@/lib/cost"
-import { bytes, cycle, FOREVER, loadAvg, money, pct as formatPct, percent, rate, sinceSeen, trafficBase, uptime } from "@/lib/format"
+import { bytes, cycle, FOREVER, loadAvg, money, parseTags, pct as formatPct, percent, rate, sinceSeen, trafficBase, uptime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 // One grid for the heading and every row, so the columns line up. Each
@@ -39,10 +39,11 @@ const Bar = memo(function Bar({ pct, foot }: { pct: number | null; foot?: string
  * and what it costs -- so the two views read alike. Below a laptop's width the
  * table scrolls sideways rather than squeezing its columns.
  */
-export function NodeTable({ nodes, price, ping = true, rates, primary, onOpen }: {
+export function NodeTable({ nodes, price, ping = true, remarkTags, rates, primary, onOpen }: {
   nodes: Node[]
   price: boolean
   ping?: boolean
+  remarkTags: boolean
   rates: Rates
   primary: "CNY" | "USD"
   onOpen: OpenNode
@@ -63,7 +64,7 @@ export function NodeTable({ nodes, price, ping = true, rates, primary, onOpen }:
           <span>{price ? "价格 · 剩余" : "到期"}</span>
         </div>
         {nodes.map((n) => (
-          <Row key={n.id} n={n} price={price} ping={ping} rates={rates} primary={primary} onOpen={onOpen} />
+          <Row key={n.id} n={n} price={price} ping={ping} remarkTags={remarkTags} rates={rates} primary={primary} onOpen={onOpen} />
         ))}
       </div>
     </Card>
@@ -74,10 +75,11 @@ export function NodeTable({ nodes, price, ping = true, rates, primary, onOpen }:
  * One node's row. Memoised like the cards: handed the node object a push left
  * unchanged, and the one onOpen for every row, it is skipped outright.
  */
-const Row = memo(function Row({ n, price, ping, rates, primary, onOpen }: {
+const Row = memo(function Row({ n, price, ping, remarkTags, rates, primary, onOpen }: {
   n: Node
   price: boolean
   ping: boolean
+  remarkTags: boolean
   rates: Rates
   primary: "CNY" | "USD"
   onOpen: OpenNode
@@ -87,6 +89,7 @@ const Row = memo(function Row({ n, price, ping, rates, primary, onOpen }: {
   const used = monthUsage(n)
   const base = trafficBase(n)
   const days = daysLeft(n)
+  const tags = remarkTags ? parseTags(n.public_remark) : []
   const left = remaining(n, days)
   const worth = left === null ? null : convert(left, n.currency, rates)
   const code = n.currency.toUpperCase()
@@ -116,9 +119,13 @@ const Row = memo(function Row({ n, price, ping, rates, primary, onOpen }: {
           <Country node={n} />
           <span className="truncate text-sm font-medium" data-tip={n.name} data-tip-overflow="">{n.name}</span>
         </div>
-        <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
-          {n.public_remark || [n.virt !== "none" && n.virt, n.arch, n.cpu_cores ? `${n.cpu_cores} 核` : ""].filter(Boolean).join(" · ") || "等待首次上报"}
-        </div>
+        {tags.length > 0 ? (
+          <RemarkTags tags={tags} size="xs" className="mt-1" />
+        ) : (
+          <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+            {n.public_remark || [n.virt !== "none" && n.virt, n.arch, n.cpu_cores ? `${n.cpu_cores} 核` : ""].filter(Boolean).join(" · ") || "等待首次上报"}
+          </div>
+        )}
       </div>
       <div className="tnum min-w-0 text-xs">
         <div className="flex items-center gap-1.5">

@@ -35,6 +35,13 @@
       "help": "节点列表上方右侧的搜索框和排序方式"
     },
     {
+      "key": "remark_tags",
+      "type": "boolean",
+      "label": "备注标签样式",
+      "default": false,
+      "help": "节点公开备注以标签样式展示，多个标签用英文分号（;）分隔"
+    },
+    {
       "key": "color_mode",
       "type": "select",
       "label": "默认配色",

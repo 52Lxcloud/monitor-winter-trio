@@ -13,7 +13,7 @@ import { Meter } from "@/components/Meter"
 import { TRAFFIC_WARN } from "@/lib/filter"
 import type { Node } from "@/lib/api"
 import { convert, remaining, type Rates } from "@/lib/cost"
-import { bytes, cycle, daysUntil, FOREVER, loadAvg, money, osName, pair, percent, rate, sinceSeen, trafficBase, uptime } from "@/lib/format"
+import { bytes, cycle, daysUntil, FOREVER, loadAvg, money, osName, pair, parseTags, percent, rate, sinceSeen, trafficBase, uptime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 // Matched against the whole release name, since "Red Hat Enterprise Linux" and
@@ -272,13 +272,53 @@ const CardHead = memo(function CardHead({ node, name, os, virt, arch, days, stat
   a.node.country === b.node.country && a.name === b.name && a.os === b.os && a.virt === b.virt && a.arch === b.arch &&
   a.days === b.days && a.status.word === b.status.word && a.status.label === b.status.label && a.status.full === b.status.full && a.status.tone === b.status.tone)
 
+/** Compact Xuan-paper tag badges parsed from a `;`-separated `public_remark`. */
+export function RemarkTags({
+  tags,
+  size,
+  className,
+}: {
+  tags: readonly string[]
+  size: "xs" | "sm" | "md"
+  className?: string
+}) {
+  const row =
+    size === "md"
+      ? "flex-wrap gap-1.5"
+      : size === "sm"
+        ? "h-5 flex-nowrap gap-1.5 overflow-hidden"
+        : "flex-nowrap gap-1 overflow-hidden"
+  const pill =
+    size === "xs"
+      ? "rounded-[3px] border-border/75 bg-secondary/65 px-1.5 pt-0 pb-[2px] text-[10px] leading-[14px] text-foreground/80"
+      : size === "md"
+        ? "rounded-[5px] border-border/80 bg-card/85 px-2 py-0.5 text-xs text-foreground/85 backdrop-blur-[2px]"
+        : "rounded-[4px] border-border/80 bg-secondary/65 px-1.5 pt-px pb-[3px] text-[11px] leading-[14px] text-foreground/80"
+  return (
+    <div
+      className={cn("flex items-center", row, className)}
+      data-tip={size === "md" ? undefined : tags.join(" · ")}
+      data-tip-overflow={size === "md" ? undefined : ""}
+    >
+      {tags.map((tag, i) => (
+        <span
+          key={`${i}-${tag}`}
+          className={cn("inline-flex shrink-0 items-center justify-center border whitespace-nowrap", pill)}
+        >
+          {tag}
+        </span>
+      ))}
+    </div>
+  )
+}
+
 /**
  * One node, as a card. Memoised: the list hands it the node object the last
  * push left unchanged (see reuseNodes) and one onOpen for every card, taking the
  * id, so a card whose node did not move is skipped outright, and one whose did
  * draws again only the parts that changed.
  */
-export const NodeCard = memo(function NodeCard({ node, price, remarks, rates, primary, onOpen }: {
+export const NodeCard = memo(function NodeCard({ node, price, remarks, remarkTags, rates, primary, onOpen }: {
   node: Node
   /** Whether to draw the price row: the operator's setting, and some node having a price. */
   price: boolean
@@ -287,12 +327,15 @@ export const NodeCard = memo(function NodeCard({ node, price, remarks, rates, pr
    * remark's line, empty or not, so the meters of a row of cards line up.
    */
   remarks: boolean
+  /** Whether to split `public_remark` on `;` into tag badges. */
+  remarkTags: boolean
   rates: Rates
   primary: "CNY" | "USD"
   onOpen: OpenNode
 }) {
   const m = node.metrics
   const days = daysLeft(node)
+  const tags = remarkTags ? parseTags(node.public_remark) : []
 
   return (
     <Card
@@ -333,21 +376,24 @@ export const NodeCard = memo(function NodeCard({ node, price, remarks, rates, pr
         status={statusOf(node)}
       />
 
-      {/* What the operator wants a visitor to know about this node, in their
-          words. Plain text, one line; the whole of it is on the node's page.
-          The line is kept, empty, on a card without one while another card
-          has one, or the meters below would sit a line lower on that card
-          than on its neighbours. */}
+      {/* What the operator wants a visitor to know about this node: rendered as
+          compact ink tags when `remark_tags` is enabled, or plain truncated text
+          otherwise. The row height stays fixed so cards in the same grid row
+          keep their meters aligned. */}
       {(node.public_remark || remarks) && (
-        <p
-          // A phone shows one card a row, with no neighbour to line up with.
-          className={cn("mt-2 h-4 truncate text-xs text-muted-foreground", !node.public_remark && "max-sm:hidden")}
-          data-tip={node.public_remark || undefined}
-          data-tip-overflow=""
-          aria-hidden={node.public_remark ? undefined : true}
-        >
-          {node.public_remark}
-        </p>
+        tags.length > 0 ? (
+          <RemarkTags tags={tags} size="sm" className="mt-2" />
+        ) : (
+          <p
+            // A phone shows one card a row, with no neighbour to line up with.
+            className={cn("mt-2 h-5 truncate text-xs leading-5 text-muted-foreground", !node.public_remark && "max-sm:hidden")}
+            data-tip={node.public_remark || undefined}
+            data-tip-overflow=""
+            aria-hidden={node.public_remark ? undefined : true}
+          >
+            {node.public_remark}
+          </p>
+        )
       )}
 
       {/* One layout for both states: a disconnected node still knows its
@@ -434,7 +480,7 @@ export const NodeCard = memo(function NodeCard({ node, price, remarks, rates, pr
  * A node's name, live vitals and state at the head of its detail page: sits
  * directly over the active 岁寒三友 ink-wash painting with soft paper halos.
  */
-export function NodeHead({ node, onBack }: { node: Node; onBack: () => void }) {
+export function NodeHead({ node, remarkTags, onBack }: { node: Node; remarkTags: boolean; onBack: () => void }) {
   const m = node.online ? node.metrics : null
   const memPct = m && node.mem_total > 0 ? percent(m.mem_used, node.mem_total) : null
   const diskPct = m && node.disk_total > 0 ? percent(m.disk_used, node.disk_total) : null
@@ -444,6 +490,7 @@ export function NodeHead({ node, onBack }: { node: Node; onBack: () => void }) {
     node.arch,
     node.agent_version ? `agent ${node.agent_version}` : "",
   ].filter(Boolean)
+  const tags = remarkTags ? parseTags(node.public_remark) : []
 
   return (
     <section data-ink-dim="" className="relative mx-auto w-full max-w-[1320px] px-4 pt-2 pb-8 sm:px-6 sm:pb-10 lg:pt-4 lg:pb-11">
@@ -490,9 +537,13 @@ export function NodeHead({ node, onBack }: { node: Node; onBack: () => void }) {
       </p>
 
       {node.public_remark && (
-        <p className="mt-3.5 max-w-2xl border-l-2 border-marker/65 pl-3 text-sm leading-relaxed break-words">
-          {node.public_remark}
-        </p>
+        tags.length > 0 ? (
+          <RemarkTags tags={tags} size="md" className="mt-3" />
+        ) : (
+          <p className="mt-3.5 max-w-2xl border-l-2 border-marker/65 pl-3 text-sm leading-relaxed break-words">
+            {node.public_remark}
+          </p>
+        )
       )}
 
       {/* Live ink-wash telemetry vitals directly on Xuan paper */}

@@ -502,7 +502,7 @@ export default function App() {
         )}
 
         {open !== null ? (
-          selected ? <NodeHead node={selected} onBack={() => go(null)} /> : !nodes ? <NodeHeadSkeleton /> : <div className="h-28" />
+          selected ? <NodeHead node={selected} remarkTags={settings.remark_tags} onBack={() => go(null)} /> : !nodes ? <NodeHeadSkeleton /> : <div className="h-28" />
         ) : !nodes || !config ? (
           <div className="h-[22rem]" />
         ) : (
@@ -574,6 +574,7 @@ export default function App() {
             onOpen={go}
             onPrefetch={prefetchDetail}
             toolbar={settings.show_toolbar}
+            remarkTags={settings.remark_tags}
             price={settings.show_price}
             ping={settings.show_ping}
             rates={rates}

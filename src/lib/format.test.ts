@@ -4,7 +4,7 @@
 //
 // Nothing imports it, so the bundle never includes it.
 import {
-  axisBytes, axisTop, bytes, cpuName, cycle, daysUntil, despike, loadAvg, money, osName, pair, pct, percent, quarters,
+  axisBytes, axisTop, bytes, cpuName, cycle, daysUntil, despike, loadAvg, money, osName, pair, parseTags, pct, percent, quarters,
   RATE_FLOOR, rateAxis, sinceSeen, tickClock, timeTicks, trafficBase, uptime, windows, withGaps,
 } from "./format.ts"
 
@@ -206,6 +206,11 @@ eq(cpuName("Intel(R) Xeon(R) CPU E5-2680 8-Core Processor"), "Intel Xeon E5-2680
 eq(pct(100), "100\u00a0%", "百分数保留不换行空格")
 eq(pct("63.0"), "63.0\u00a0%", "字符串百分数保留不换行空格")
 eq(loadAvg([0.36, 0.351, 0.349]), "0.36 / 0.35 / 0.35", "负载统一斜杠分隔")
+eq(parseTags("CN2 GIA;Native IP"), ["CN2 GIA", "Native IP"], "分号拆成多个标签并保留内部空格")
+eq(parseTags("BGP; 直连 ;"), ["BGP", "直连"], "清理首尾空白与空项")
+eq(parseTags("原生"), ["原生"], "单个备注直接作为标签")
+eq(parseTags("  "), [], "空白备注无标签")
+eq(parseTags(""), [], "空备注无标签")
 
 if (failed) {
   console.error(`\n${failed} 项不通过`)

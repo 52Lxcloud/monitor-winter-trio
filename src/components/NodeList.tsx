@@ -38,7 +38,7 @@ function useWide() {
  * the group tabs once the operator has grouped anything, search and order at
  * its end -- and the cards under it.
  */
-export function NodeList({ nodes, groups, ungrouped, group, shown, counts, filters, onFilters, onOpen, onPrefetch, toolbar, price, ping, rates, primary, view, onView, seal = "竹" }: {
+export function NodeList({ nodes, groups, ungrouped, group, shown, counts, filters, onFilters, onOpen, onPrefetch, toolbar, remarkTags, price, ping, rates, primary, view, onView, seal = "竹" }: {
   /** How many nodes are in each state, of those the group and country leave. */
   counts: Record<Status, number>
   /** Every node, in the operator's order. */
@@ -54,6 +54,7 @@ export function NodeList({ nodes, groups, ungrouped, group, shown, counts, filte
   onOpen: OpenNode
   onPrefetch?: () => void
   toolbar: boolean
+  remarkTags: boolean
   price: boolean
   ping: boolean
   rates: Rates
@@ -183,12 +184,12 @@ export function NodeList({ nodes, groups, ungrouped, group, shown, counts, filte
         // onOpen goes to every row as it is, never wrapped per row: App keeps it
         // stable, so a row whose node did not change is skipped on a push.
         <div onPointerEnter={onPrefetch} onFocus={onPrefetch}>
-          <NodeTable nodes={shown} price={priced} ping={ping} rates={rates} primary={primary} onOpen={onOpen} />
+          <NodeTable nodes={shown} price={priced} ping={ping} remarkTags={remarkTags} rates={rates} primary={primary} onOpen={onOpen} />
         </div>
       ) : (
         <div className="grid items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" onPointerEnter={onPrefetch} onFocus={onPrefetch}>
           {shown.map((n) => (
-            <NodeCard key={n.id} node={n} price={priced} remarks={remarks} rates={rates} primary={primary} onOpen={onOpen} />
+            <NodeCard key={n.id} node={n} price={priced} remarks={remarks} remarkTags={remarkTags} rates={rates} primary={primary} onOpen={onOpen} />
           ))}
         </div>
       )}

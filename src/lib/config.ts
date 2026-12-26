@@ -7,6 +7,7 @@ export type Config = {
   show_summary: boolean
   show_regions: boolean
   show_toolbar: boolean
+  remark_tags: boolean
   color_mode: "auto" | "light" | "dark"
   footer: string
   show_price: boolean

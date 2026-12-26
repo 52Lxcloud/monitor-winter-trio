@@ -61,6 +61,12 @@ export function loadAvg(values: readonly number[]): string {
   return values.map((n) => n.toFixed(2)).join(" / ")
 }
 
+/** Splits a node's `public_remark` into tags on `;`, dropping blanks. */
+export function parseTags(remark?: string): string[] {
+  if (!remark) return []
+  return remark.split(";").map((s) => s.trim()).filter(Boolean)
+}
+
 /** Not capped: a plan used past its quota reads as 209%, not 100%. */
 export function percent(used: number, total: number): number {
   return total > 0 ? (used / total) * 100 : 0
