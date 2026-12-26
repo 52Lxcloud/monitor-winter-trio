@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useSyncExternalStore } from "react"
 
 import type { OpenNode } from "@/components/CardPing"
 import { EmptyState } from "@/components/EmptyState"
@@ -7,6 +7,7 @@ import { SearchIcon, ServerIcon } from "@/components/icons"
 import { NodeCard } from "@/components/NodeCard"
 import { NodeTable } from "@/components/NodeTable"
 import { Toolbar, type View } from "@/components/Toolbar"
+import { SegmentedTabs } from "@/components/ui/segmented-tabs"
 import type { Node } from "@/lib/api"
 import { countryName } from "@/lib/countries"
 import type { Rates } from "@/lib/cost"
@@ -29,106 +30,6 @@ function useWide() {
       return () => WIDE.removeEventListener("change", notify)
     },
     () => WIDE.matches,
-  )
-}
-
-/**
- * Segmented group tabs with a smoothly gliding Xuan-paper active pill:
- * measures the active tab's offset within the scroll track so transitions glide
- * without shifting neighbouring tab widths or clipping when horizontally scrolled.
- */
-function GroupTabs({
-  tabs,
-  active,
-  onPick,
-}: {
-  tabs: readonly (readonly [string | null, string, number])[]
-  active: string | null
-  onPick: (value: string | null) => void
-}) {
-  const trackRef = useRef<HTMLDivElement>(null)
-  const btnRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
-  const [pill, setPill] = useState<{ left: number; width: number } | null>(null)
-  const [animated, setAnimated] = useState(false)
-  const activeKey = active === null ? "*" : `=${active}`
-  const tabSig = tabs.map(([v, l, c]) => `${v ?? "*"}:${l}:${c}`).join("|")
-  const prevKeyRef = useRef(activeKey)
-
-  useLayoutEffect(() => {
-    const measure = () => {
-      const track = trackRef.current
-      const btn = btnRefs.current.get(activeKey)
-      if (!track || !btn) return
-      const trackRect = track.getBoundingClientRect()
-      const btnRect = btn.getBoundingClientRect()
-      const left = btnRect.left - trackRect.left
-      const width = btnRect.width
-      setPill((prev) =>
-        prev && Math.abs(prev.left - left) < 0.01 && Math.abs(prev.width - width) < 0.01
-          ? prev
-          : { left, width },
-      )
-    }
-
-    measure()
-    if (prevKeyRef.current !== activeKey) {
-      prevKeyRef.current = activeKey
-      btnRefs.current.get(activeKey)?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" })
-    }
-
-    const track = trackRef.current
-    if (!track) return
-    const ro = new ResizeObserver(measure)
-    ro.observe(track)
-    return () => ro.disconnect()
-  }, [activeKey, tabSig])
-
-  useEffect(() => {
-    if (!pill || animated) return
-    const id = requestAnimationFrame(() => setAnimated(true))
-    return () => cancelAnimationFrame(id)
-  }, [pill, animated])
-
-  return (
-    <div role="group" aria-label="分组" className="max-w-full min-w-0 overflow-x-auto rounded-lg bg-secondary/70 p-0.5">
-      <div ref={trackRef} className="relative flex w-max gap-0.5">
-        {pill && (
-          <span
-            aria-hidden
-            style={{ width: `${pill.width}px`, transform: `translate3d(${pill.left}px, 0, 0)` }}
-            className={cn(
-              "pointer-events-none absolute inset-y-0 left-0 rounded-md bg-card shadow-xs will-change-[transform,width]",
-              animated && "transition-[transform,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
-            )}
-          />
-        )}
-        {tabs.map(([value, label, count]) => {
-          const key = value === null ? "*" : `=${value}`
-          const selected = active === value
-          return (
-            <button
-              key={key}
-              ref={(el) => {
-                if (el) btnRefs.current.set(key, el)
-                else btnRefs.current.delete(key)
-              }}
-              type="button"
-              aria-pressed={selected}
-              onClick={() => onPick(value)}
-              className={cn(
-                "relative z-10 inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors duration-200 max-sm:h-9",
-                selected ? "text-foreground" : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {label}
-              <span className={cn("tnum text-xs font-normal transition-colors duration-200", selected ? "text-foreground/65" : "text-muted-foreground/80")}>
-                {count}
-              </span>
-            </button>
-          )
-        })}
-      </div>
-    </div>
   )
 }
 
@@ -189,10 +90,25 @@ export function NodeList({ nodes, groups, ungrouped, group, shown, counts, filte
               a hub without groups keeps the page it always had. There may be
               dozens: the strip scrolls within itself. */}
           {groups.length > 0 && (
-            <GroupTabs
-              tabs={tabs}
-              active={group}
-              onPick={(value) => onFilters({ ...filters, group: value, region: null })}
+            <SegmentedTabs
+              ariaLabel="分组"
+              active={group === null ? "*" : `=${group}`}
+              measureKey={tabs.map(([v, l, c]) => `${v ?? "*"}:${l}:${c}`).join("|")}
+              items={tabs.map(([value, label, count]) => ({
+                key: value === null ? "*" : `=${value}`,
+                label: (
+                  <>
+                    {label}
+                    <span className={cn("tnum text-xs font-normal transition-colors duration-200", group === value ? "text-foreground/65" : "text-muted-foreground/80")}>
+                      {count}
+                    </span>
+                  </>
+                ),
+              }))}
+              onPick={(key) => onFilters({ ...filters, group: key === "*" ? null : key.slice(1), region: null })}
+              className="rounded-lg bg-secondary/70 p-0.5"
+              pillClassName="rounded-md bg-card shadow-xs"
+              buttonClassName="h-7 gap-1.5 rounded-md px-2.5 text-sm font-medium max-sm:h-9"
             />
           )}
           {/* Active country filter chip, so a reader scrolled past the hero can

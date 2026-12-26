@@ -136,14 +136,14 @@ export function DetailSkeleton() {
 
       <hr className="ink-divider" />
 
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/80 pb-2">
-        <div className="flex gap-6">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4 sm:border-b sm:border-border/80 sm:pb-2">
+        <div className="flex gap-6 border-b border-border/80 pb-2.5 sm:border-b-0 sm:pb-0">
           <Skeleton className="h-4 w-10 rounded-[3px] bg-accent/90" />
           <Skeleton className="h-4 w-16 rounded-[3px] bg-accent/70" />
         </div>
-        <div className="flex gap-1.5">
+        <div className="inline-flex w-fit gap-1 rounded-md bg-secondary/65 p-0.5 dark:bg-background/80 sm:gap-1.5 sm:rounded-none sm:bg-transparent sm:p-0 sm:dark:bg-transparent">
           {Array.from({ length: 5 }, (_, i) => (
-            <Skeleton key={i} className="h-6 w-11 rounded-[5px] bg-accent/70" />
+            <Skeleton key={i} className="h-[26px] w-11 rounded-[4px] bg-accent/70 sm:h-6 sm:rounded-[5px]" />
           ))}
         </div>
       </div>

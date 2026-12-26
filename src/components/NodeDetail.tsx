@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react"
 
 import { ChartLeafSkeleton } from "@/components/DetailSkeleton"
+import { SegmentedTabs } from "@/components/ui/segmented-tabs"
 import { Skeleton } from "@/components/ui/skeleton"
 import { daysLeft, monthUsage } from "@/components/NodeCard"
 import { LatencyChart, type PingRow } from "@/components/detail/LatencyChart"
@@ -767,6 +768,30 @@ export function NodeDetail({ node, historyDays, price, rates, primary, tab: cont
         ? { text: `${node.expires_at} 已过期 ${-days} 天`, tone: "text-warn" }
         : { text: `${node.expires_at} 到期` },
   ]
+  const rangeItems = useMemo(() => ranges.map((r) => ({ key: r.hours, label: r.label })), [ranges])
+  const rangeSig = useMemo(() => ranges.map((r) => `${r.hours}:${r.label}`).join("|"), [ranges])
+  const smoothToggle = tab === "latency" && (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={smooth}
+      onClick={() => setSmooth((s) => !s)}
+      data-tip="滤掉偶发的单点尖峰"
+      className={`inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-[5px] px-1 text-xs text-muted-foreground hover:text-foreground sm:min-h-6 ${RING}`}
+    >
+      <span
+        aria-hidden
+        className={`relative h-4 w-7 rounded-full transition-colors ${smooth ? "bg-marker" : "bg-muted ring-1 ring-border ring-inset"}`}
+      >
+        <span
+          className={`absolute top-0.5 left-0.5 size-3 rounded-full shadow-sm transition-transform ${
+            smooth ? "translate-x-3 bg-card" : "bg-muted-foreground/70"
+          }`}
+        />
+      </span>
+      <span className="font-serif-ink tracking-wide">削峰</span>
+    </button>
+  )
 
   return (
     <div className="space-y-5">
@@ -845,88 +870,67 @@ export function NodeDetail({ node, historyDays, price, rates, primary, tab: cont
       <hr className="ink-divider" />
 
       <div ref={area} id="node-charts" className="space-y-3.5 scroll-mt-4">
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-border/80">
-          {/* Classical serif tab bar with cinnabar active rule */}
-          <div
-            role="tablist"
-            aria-label="图表"
-            className="flex gap-6"
-            onKeyDown={(e) => {
-              const at = TABS.findIndex((t) => t.key === tab)
-              const to =
-                e.key === "ArrowRight" ? (at + 1) % TABS.length
-                : e.key === "ArrowLeft" ? (at + TABS.length - 1) % TABS.length
-                : e.key === "Home" ? 0
-                : e.key === "End" ? TABS.length - 1
-                : -1
-              if (to < 0) return
-              e.preventDefault()
-              setTab(TABS[to].key)
-              document.getElementById(`node-tab-${TABS[to].key}`)?.focus({ preventScroll: true })
-            }}
-          >
-            {TABS.map((t) => (
-              <button
-                key={t.key}
-                id={`node-tab-${t.key}`}
-                type="button"
-                role="tab"
-                aria-selected={tab === t.key}
-                aria-controls="node-tabpanel"
-                tabIndex={tab === t.key ? 0 : -1}
-                onClick={() => setTab(t.key)}
-                className={`font-serif-ink -mb-px inline-flex min-h-9 cursor-pointer items-center border-b-2 px-0.5 text-sm tracking-wider transition-colors sm:min-h-8 ${RING} ${
-                  tab === t.key
-                    ? "border-marker font-medium text-foreground"
-                    : "border-transparent text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pb-1.5">
-            {/* Seven equal columns on a phone; classical square-rounded ink tabs above. */}
-            <div role="group" aria-label="时间范围" className="grid w-full grid-cols-7 gap-0.5 sm:flex sm:w-auto sm:flex-wrap sm:gap-1">
-              {ranges.map((r) => (
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-6 sm:gap-y-2.5 sm:border-b sm:border-border/80">
+          {/* Classical serif tab bar with cinnabar active rule. On mobile it
+              owns its own hairline so the active indicator always rests flush
+              while the range selector sits cleanly below. */}
+          <div className="flex items-center justify-between gap-4 border-b border-border/80 sm:border-b-0">
+            <div
+              role="tablist"
+              aria-label="图表"
+              className="flex gap-6"
+              onKeyDown={(e) => {
+                const at = TABS.findIndex((t) => t.key === tab)
+                const to =
+                  e.key === "ArrowRight" ? (at + 1) % TABS.length
+                  : e.key === "ArrowLeft" ? (at + TABS.length - 1) % TABS.length
+                  : e.key === "Home" ? 0
+                  : e.key === "End" ? TABS.length - 1
+                  : -1
+                if (to < 0) return
+                e.preventDefault()
+                setTab(TABS[to].key)
+                document.getElementById(`node-tab-${TABS[to].key}`)?.focus({ preventScroll: true })
+              }}
+            >
+              {TABS.map((t) => (
                 <button
-                  key={r.hours}
+                  key={t.key}
+                  id={`node-tab-${t.key}`}
                   type="button"
-                  aria-pressed={hours === r.hours}
-                  onClick={() => setPicked((all) => ({ ...all, [tab]: r.hours }))}
-                  className={`inline-flex min-h-9 cursor-pointer items-center justify-center rounded-[5px] px-0 text-xs whitespace-nowrap transition-colors sm:min-h-6 sm:px-2.5 ${RING} ${
-                    hours === r.hours
-                      ? "bg-secondary font-medium text-foreground ring-1 ring-foreground/25"
-                      : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
+                  role="tab"
+                  aria-selected={tab === t.key}
+                  aria-controls="node-tabpanel"
+                  tabIndex={tab === t.key ? 0 : -1}
+                  onClick={() => setTab(t.key)}
+                  className={`font-serif-ink -mb-px inline-flex min-h-9 cursor-pointer items-center border-b-2 px-0.5 text-sm tracking-wider transition-colors sm:min-h-8 ${RING} ${
+                    tab === t.key
+                      ? "border-marker font-medium text-foreground"
+                      : "border-transparent text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  {r.label}
+                  {t.label}
                 </button>
               ))}
             </div>
-            {tab === "latency" && (
-              <button
-                type="button"
-                role="switch"
-                aria-checked={smooth}
-                onClick={() => setSmooth((s) => !s)}
-                data-tip="滤掉偶发的单点尖峰"
-                className={`inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-[5px] px-1 text-xs text-muted-foreground hover:text-foreground sm:min-h-6 ${RING}`}
-              >
-                <span
-                  aria-hidden
-                  className={`relative h-4 w-7 rounded-full transition-colors ${smooth ? "bg-marker" : "bg-muted ring-1 ring-border ring-inset"}`}
-                >
-                  <span
-                    className={`absolute top-0.5 left-0.5 size-3 rounded-full shadow-sm transition-transform ${
-                      smooth ? "translate-x-3 bg-card" : "bg-muted-foreground/70"
-                    }`}
-                  />
-                </span>
-                <span className="font-serif-ink tracking-wide">削峰</span>
-              </button>
-            )}
+            {narrow && smoothToggle}
+          </div>
+
+          <div className="flex items-center gap-x-3 gap-y-2 sm:flex-wrap sm:pb-1.5">
+            <SegmentedTabs
+              ariaLabel="时间范围"
+              items={rangeItems}
+              active={hours}
+              measureKey={rangeSig}
+              onPick={(nextHours) => setPicked((all) => ({ ...all, [tab]: nextHours }))}
+              className="w-fit rounded-md bg-secondary/65 p-0.5 dark:bg-background/80 sm:w-auto sm:overflow-visible sm:rounded-none sm:bg-transparent sm:p-0 sm:dark:bg-transparent"
+              trackClassName="sm:gap-1"
+              pillClassName="rounded-[4px] bg-card shadow-xs dark:bg-secondary sm:rounded-[5px] sm:bg-secondary sm:shadow-none sm:ring-1 sm:ring-inset sm:ring-foreground/25"
+              buttonClassName={`h-[26px] rounded-[4px] px-2.5 text-xs sm:h-6 sm:rounded-[5px] ${RING}`}
+              activeClassName="font-medium text-foreground"
+              inactiveClassName="text-muted-foreground hover:text-foreground sm:hover:bg-secondary/60"
+            />
+            {!narrow && smoothToggle}
             {tab === "latency" && <span ref={setZoomSlot} className="contents" />}
           </div>
         </div>
