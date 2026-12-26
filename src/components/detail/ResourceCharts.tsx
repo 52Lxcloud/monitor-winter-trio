@@ -52,9 +52,13 @@ const diskText = (r: Row) => {
   const used = num(r.disk_used)
   return used === undefined ? "无数据" : `硬盘 ${bytes(used)}`
 }
-const countText = (r: Row) => {
-  const [tcp, udp, procs] = [num(r.tcp), num(r.udp), num(r.procs)]
-  return tcp === undefined && procs === undefined ? "无数据" : `TCP ${tcp ?? "—"} · UDP ${udp ?? "—"} · 进程 ${procs ?? "—"}`
+const socketsText = (r: Row) => {
+  const [tcp, udp] = [num(r.tcp), num(r.udp)]
+  return tcp === undefined && udp === undefined ? "无数据" : `TCP ${tcp ?? "—"} · UDP ${udp ?? "—"}`
+}
+const procsText = (r: Row) => {
+  const procs = num(r.procs)
+  return procs === undefined ? "无数据" : `进程 ${procs}`
 }
 
 const countTick = (v: number) => (v % 1 ? v.toFixed(1) : String(v))
@@ -75,13 +79,13 @@ function useReadout(d: Draw, text: (r: Row) => string) {
 }
 
 // The resource panels' grid, so the placeholder can take its shape.
-export const RESOURCE_GRID = "grid gap-5 sm:gap-6 lg:grid-cols-2 lg:[&>*:last-child:nth-child(even)]:col-span-2"
+const RESOURCE_GRID = "grid gap-5 sm:gap-6 lg:grid-cols-2"
 
 export function ResourceSkeleton() {
   return (
     <div className={RESOURCE_GRID} aria-busy>
       <UptimeLeafSkeleton className="lg:col-span-2" />
-      {Array.from({ length: 5 }, (_, i) => (
+      {Array.from({ length: 6 }, (_, i) => (
         <ChartLeafSkeleton key={i} titleW={i % 2 === 0 ? "w-28" : "w-24"} />
       ))}
     </div>
@@ -95,7 +99,7 @@ export type Availability = { up: number; slices: { up: number | null; from: numb
 
 /**
  * One answer's worth of everything the panels draw, built once per change of
- * the props: the time axis and the dash decision are shared by all five, so
+ * the props: the time axis and the dash decision are shared by all panels, so
  * they are worked out here rather than once per panel per render.
  */
 type Draw = {
@@ -103,9 +107,9 @@ type Draw = {
   plot: number
   narrow: boolean
   solo: ReadonlySet<string>
-  axes: { cpu: Axis; mem: Axis; counts: Axis; rate: Axis }
+  axes: { cpu: Axis; mem: Axis; sockets: Axis; procs: Axis; rate: Axis }
   peak: { cpu: number | null; net: { rx: number; tx: number } | null }
-  has: { swap: boolean; counts: boolean }
+  has: { swap: boolean; sockets: boolean; procs: boolean }
   availability: Availability
   hours: number
   memTotal: number
@@ -121,10 +125,10 @@ type Draw = {
 }
 
 /** The time axis and dash decision a panel draws with: the full-width ones for a last panel that spans. */
-const across = (d: Draw, last: boolean) => (last && d.wide ? d.wide : d)
+const across = (d: Draw, span: boolean) => (span && d.wide ? d.wide : d)
 
-/** Whether `d`'s last panel spans both columns: the grid widens a last panel in an even place (see `RESOURCE_GRID`). */
-const lastSpans = (d: Draw) => d.wide !== null && ((d.availability ? 1 : 0) + 4 + (d.has.counts ? 1 : 0)) % 2 === 0
+/** Whether `d`'s last panel spans both columns (when the total chart count is odd). */
+const lastSpans = (d: Draw) => (4 + (d.has.sockets ? 1 : 0) + (d.has.procs ? 1 : 0)) % 2 === 1
 
 /**
  * The window as one strip, left to right: green where the node was reporting
@@ -293,7 +297,6 @@ const NetworkPanel = memo(function NetworkPanel({ d }: { d: Draw }) {
  */
 const DiskPanel = memo(function DiskPanel({ d }: { d: Draw }) {
   const [readout, onActive] = useReadout(d, diskText)
-  const { time } = across(d, !d.has.counts && lastSpans(d))
   const value = useMemo(() => {
     const disk = decimalAxis(d.diskTotal)
     return valueAxis(disk, unitTick(disk.domain[1]), d.narrow)
@@ -303,36 +306,49 @@ const DiskPanel = memo(function DiskPanel({ d }: { d: Draw }) {
   ], [d.solo])
   return (
     <Panel title={`硬盘 · ${bytes(d.diskTotal)}`} readout={readout}>
-      <Plot rows={d.rows} time={time} value={value} series={series} sync={syncOf(d.narrow)} onActive={onActive} label="硬盘用量" />
+      <Plot rows={d.rows} time={d.time} value={value} series={series} sync={syncOf(d.narrow)} onActive={onActive} label="硬盘用量" />
     </Panel>
   )
 })
 
-/** Open sockets and running processes, each bucket's average. Only a hub that keeps them in history has this panel. */
-const CountsPanel = memo(function CountsPanel({ d }: { d: Draw }) {
-  const [readout, onActive] = useReadout(d, countText)
-  // Two columns wide where it is last in an even place, so its axis is laid
-  // out across that width rather than one column's.
-  const { time, dense } = across(d, lastSpans(d))
+/** Open TCP & UDP sockets on their own scale so process counts never flatten them. */
+const SocketsPanel = memo(function SocketsPanel({ d }: { d: Draw }) {
+  const [readout, onActive] = useReadout(d, socketsText)
+  const span = !d.has.procs && lastSpans(d)
+  const { time, dense } = across(d, span)
   const udp = dense ? undefined : "5 3"
-  const procs = dense ? undefined : "2 3"
-  const value = useMemo(() => valueAxis(d.axes.counts, countTick, d.narrow), [d.axes.counts, d.narrow])
+  const value = useMemo(() => valueAxis(d.axes.sockets, countTick, d.narrow), [d.axes.sockets, d.narrow])
   const series = useMemo((): Series[] => [
     { kind: "line", key: "tcp", stroke: "var(--color-chart-1)", solo: d.solo.has("tcp") },
     { kind: "line", key: "udp", stroke: "var(--color-chart-3)", dash: udp, solo: d.solo.has("udp") },
-    { kind: "line", key: "procs", stroke: "var(--color-ink)", dash: procs, solo: d.solo.has("procs") },
-  ], [d.solo, udp, procs])
+  ], [d.solo, udp])
   return (
     <Panel
-      title="连接与进程"
+      title="连接数"
       keys={[
         { label: "TCP", color: "var(--color-chart-1)" },
         { label: "UDP", color: "var(--color-chart-3)", dash: udp },
-        { label: "进程", color: "var(--color-ink)", dash: procs },
       ]}
       readout={readout}
+      className={span ? "lg:col-span-2" : undefined}
     >
-      <Plot rows={d.rows} time={time} value={value} series={series} sync={syncOf(d.narrow)} onActive={onActive} label="连接数与进程数" />
+      <Plot rows={d.rows} time={time} value={value} series={series} sync={syncOf(d.narrow)} onActive={onActive} label="TCP 与 UDP 连接数" />
+    </Panel>
+  )
+})
+
+/** Running processes on their own scale, completing the symmetric 3x2 resource grid. */
+const ProcsPanel = memo(function ProcsPanel({ d }: { d: Draw }) {
+  const [readout, onActive] = useReadout(d, procsText)
+  const span = lastSpans(d)
+  const { time } = across(d, span)
+  const value = useMemo(() => valueAxis(d.axes.procs, countTick, d.narrow), [d.axes.procs, d.narrow])
+  const series = useMemo((): Series[] => [
+    { kind: "area", key: "procs", stroke: "var(--color-chart-5)", fillOpacity: 0.14, solo: d.solo.has("procs") },
+  ], [d.solo])
+  return (
+    <Panel title="进程数" readout={readout} className={span ? "lg:col-span-2" : undefined}>
+      <Plot rows={d.rows} time={time} value={value} series={series} sync={syncOf(d.narrow)} onActive={onActive} label="运行进程数" />
     </Panel>
   )
 })
@@ -372,7 +388,8 @@ export const ResourceCharts = memo(function ResourceCharts({
       <MemoryPanel d={draw} />
       <NetworkPanel d={draw} />
       <DiskPanel d={draw} />
-      {draw.has.counts && <CountsPanel d={draw} />}
+      {draw.has.sockets && <SocketsPanel d={draw} />}
+      {draw.has.procs && <ProcsPanel d={draw} />}
     </div>
   )
 })

@@ -555,12 +555,15 @@ export function NodeDetail({ node, historyDays, price, rates, primary, tab: cont
     // Swap shares the memory panel. Its use is nearly always a fraction of the
     // memory's size; where it is not, the axis grows to hold it.
     const mem = Math.max(node.mem_total, max((m) => m.swap_used ?? 0))
-    // Sockets and processes: counts, with nothing to be a fraction of either.
-    const counts = axisTop(max((m) => Math.max(m.tcp ?? 0, m.udp ?? 0, m.procs ?? 0)), 8, Infinity)
+    // Sockets and processes keep independent scales so high TCP traffic never
+    // flattens the process line (or vice versa).
+    const sockets = axisTop(max((m) => Math.max(m.tcp ?? 0, m.udp ?? 0)), 8, Infinity)
+    const procs = axisTop(max((m) => m.procs ?? 0), 8, Infinity)
     return {
       cpu: { domain: [0, cpu], ticks: quarters(cpu) },
       mem: binaryAxis(mem),
-      counts: { domain: [0, counts], ticks: quarters(counts) },
+      sockets: { domain: [0, sockets], ticks: quarters(sockets) },
+      procs: { domain: [0, procs], ticks: quarters(procs) },
       // From the slowest rate drawn to the highest peak, so the band stays
       // within the panel.
       rate: snugRateAxis(
@@ -574,7 +577,8 @@ export function NodeDetail({ node, historyDays, price, rates, primary, tab: cont
     const rows = data?.metrics ?? []
     return {
       swap: node.swap_total > 0 && rows.some((m) => m.swap_used !== undefined),
-      counts: rows.some((m) => m.tcp !== undefined || m.procs !== undefined),
+      sockets: rows.some((m) => m.tcp !== undefined || m.udp !== undefined),
+      procs: rows.some((m) => m.procs !== undefined),
     }
   }, [data, node.swap_total])
 
