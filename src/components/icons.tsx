@@ -219,3 +219,14 @@ export const CheckIcon = memo(function CheckIcon(p: Props) {
     </Icon>
   )
 })
+
+/** Circled i: hover hint for detailed probe stats. */
+export const InfoIcon = memo(function InfoIcon(p: Props) {
+  return (
+    <Icon {...p}>
+      <circle cx="12" cy="12" r="8.5" />
+      <Dot x={12} y={8.5} />
+      <path d="M12 11.5v4.5" />
+    </Icon>
+  )
+})

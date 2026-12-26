@@ -15,6 +15,8 @@ import { useEffect } from "react"
  * what is already on screen. Keyboard focus shows it too.
  */
 const WAIT = 350
+/** Shorter delay for explicit info-hint triggers (`data-tip-fast`). */
+const WAIT_FAST = 80
 /** Within this long of the last hint closing, the next opens at once. */
 const WARM = 400
 /** Over nothing hinted, the hint waits this long before going: a pointer
@@ -23,18 +25,68 @@ const LINGER = 120
 const GAP = 8
 const EDGE = 8
 
+const BASE_CLASS =
+  "pointer-events-none fixed top-0 left-0 z-50 max-w-80 rounded-[7px] border border-border/90 bg-popover/96 text-foreground backdrop-blur-md shadow-[0_10px_28px_-8px_rgb(24_22_18/18%),0_2px_6px_-2px_rgb(24_22_18/8%)] transition-opacity duration-150 dark:border-foreground/12 dark:shadow-[0_14px_34px_-8px_rgb(0_0_0/62%),0_2px_8px_-2px_rgb(0_0_0/38%)]"
+
+function renderTipContent(box: HTMLDivElement, el: HTMLElement, text: string) {
+  box.replaceChildren()
+  if (el.dataset.tipLayout === "ledger") {
+    box.className = `${BASE_CLASS} min-w-[11.5rem] px-3 py-2.5`
+    const [body, foot] = text.split("\n---\n")
+    const list = document.createElement("div")
+    list.className = "space-y-1.5"
+    for (const line of body.split("\n")) {
+      if (!line) continue
+      const [label, value] = line.split("\t")
+      const row = document.createElement("div")
+      row.className = "flex items-baseline justify-between gap-4 whitespace-nowrap"
+      const k = document.createElement("span")
+      k.className = "text-[11px] text-muted-foreground"
+      k.textContent = label ?? ""
+      const v = document.createElement("span")
+      v.className = "tnum text-[11.5px] font-medium text-foreground"
+      v.textContent = value ?? ""
+      row.append(k, v)
+      list.append(row)
+    }
+    box.append(list)
+    if (foot) {
+      const footer = document.createElement("div")
+      footer.className = "tnum mt-2 border-t border-dashed border-border/80 pt-1.5 text-[11px] text-muted-foreground"
+      footer.textContent = foot
+      box.append(footer)
+    }
+    return
+  }
+
+  const lines = text.split("\n")
+  if (lines.length === 1) {
+    box.className = `${BASE_CLASS} px-2.5 py-1 text-[11.5px] leading-snug`
+    box.textContent = text
+    return
+  }
+
+  box.className = `${BASE_CLASS} space-y-0.5 px-3 py-2 text-[11.5px] leading-relaxed`
+  lines.forEach((line, idx) => {
+    const row = document.createElement("div")
+    row.className = idx === 0 ? "tnum font-medium text-foreground" : "tnum text-[11px] text-muted-foreground"
+    row.textContent = line
+    box.append(row)
+  })
+}
+
 export function TipLayer() {
   useEffect(() => {
     const box = document.createElement("div")
     box.setAttribute("role", "tooltip")
     box.id = "page-tip"
-    box.className =
-      "pointer-events-none fixed top-0 left-0 z-50 max-w-80 rounded-md border bg-popover px-2 py-1 text-xs text-foreground shadow-sm whitespace-pre-line"
+    box.className = BASE_CLASS
     box.hidden = true
     document.body.append(box)
 
     let target: HTMLElement | null = null
     let timer = 0
+    let raf = 0
     let closedAt = 0
 
     const place = (el: HTMLElement) => {
@@ -42,21 +94,32 @@ export function TipLayer() {
       const w = box.offsetWidth
       const h = box.offsetHeight
       const below = r.top - GAP - h < EDGE
-      const x = Math.min(Math.max(r.left + r.width / 2 - w / 2, EDGE), innerWidth - w - EDGE)
+      const rawX = el.dataset.tipAlign === "end" ? r.right - w : r.left + r.width / 2 - w / 2
+      const x = Math.min(Math.max(rawX, EDGE), innerWidth - w - EDGE)
       const y = below ? r.bottom + GAP : r.top - GAP - h
-      box.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`
+      box.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`
     }
-    const show = (el: HTMLElement) => {
+    const show = (el: HTMLElement, animate: boolean) => {
       const text = el.dataset.tip
       if (!text) return
+      cancelAnimationFrame(raf)
       target = el
-      box.textContent = text
+      renderTipContent(box, el, text)
       box.hidden = false
       place(el)
+      if (animate) {
+        box.style.opacity = "0"
+        raf = requestAnimationFrame(() => {
+          box.style.opacity = "1"
+        })
+      } else {
+        box.style.opacity = "1"
+      }
       el.setAttribute("aria-describedby", box.id)
     }
     const hide = () => {
       clearTimeout(timer)
+      cancelAnimationFrame(raf)
       pending = null
       if (!target) return
       target.removeAttribute("aria-describedby")
@@ -77,15 +140,17 @@ export function TipLayer() {
       clearTimeout(timer)
       if (el === target) return
       const warm = target !== null || performance.now() - closedAt < WARM
+      const wasOpen = target !== null
       if (target) hide()
-      if (warm) show(el)
+      if (warm) show(el, !wasOpen)
       else {
         pending = el
+        const delay = el.hasAttribute("data-tip-fast") ? WAIT_FAST : WAIT
         timer = window.setTimeout(() => {
           const next = pending
           pending = null
-          if (next?.isConnected) show(next)
-        }, WAIT)
+          if (next?.isConnected) show(next, true)
+        }, delay)
       }
     }
 

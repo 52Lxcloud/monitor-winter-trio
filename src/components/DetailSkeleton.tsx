@@ -111,7 +111,6 @@ const TRAFFIC_ROWS: readonly [string, string][] = [
   ["w-14", "w-32"],
   ["w-14", "w-36"],
   ["w-14", "w-32"],
-  ["w-10", "w-40"],
 ]
 
 const COST_ROWS: readonly [string, string][] = [

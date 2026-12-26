@@ -1,7 +1,7 @@
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import { history } from "@/lib/api"
-import { blockTier, MID_MS, SLOW_MS } from "@/lib/latency"
+import { blockTier, formatMs, latencyTone, MID_MS, msNum, SLOW_MS } from "@/lib/latency"
 import { cn } from "@/lib/utils"
 
 /**
@@ -56,7 +56,7 @@ function load(id: number, hours: number) {
  * The latency history of node `id`, asked for while `active` and refreshed each
  * minute. Pauses while the tab is hidden and catches up immediately on return.
  */
-export function useNodePing(id: number, hours: number, active: boolean): Entry | undefined {
+function useNodePing(id: number, hours: number, active: boolean): Entry | undefined {
   const key = `${id}:${hours}`
   const entry = useSyncExternalStore(
     (notify) => {
@@ -212,7 +212,7 @@ export function useFleetPingSummary(ids: number[], active: boolean): CarrierSumm
   }, [enabled, idsKey, version, probes, hours])
 }
 
-export type ProbeLine = {
+type ProbeLine = {
   id: number
   name: string
   /** Latest round trip in ms, null for a timeout, undefined when no samples exist in the window. */
@@ -235,7 +235,7 @@ const median = (xs: number[]) => {
 const CARRIERS = [/电信|telecom|\bct\b|chinanet/i, /联通|unicom|\bcu\b/i, /移动|mobile|\bcm\b|cmcc/i]
 
 /** The probes to show: the operator's list by name, else the three carriers, else the first three. */
-export function pickProbes(probes: Record<string, string>, wanted: string): [number, string][] {
+function pickProbes(probes: Record<string, string>, wanted: string): [number, string][] {
   const all = Object.entries(probes).map(([id, name]) => [Number(id), name] as [number, string]).sort((a, b) => a[0] - b[0])
   const names = wanted.split(/[,，\n]/).map((s) => s.trim()).filter(Boolean)
   if (names.length) {
@@ -246,7 +246,7 @@ export function pickProbes(probes: Record<string, string>, wanted: string): [num
 }
 
 /** The chosen probes' lines over `hours`, ending now, in SLOTS blocks. */
-export function probeLines(data: PingData | null | undefined, wanted: string, hours: number): ProbeLine[] {
+function probeLines(data: PingData | null | undefined, wanted: string, hours: number): ProbeLine[] {
   if (!data?.probes || !data.ping) return []
   const end = Date.now() / 1000
   const span = hours * 3600
@@ -292,20 +292,11 @@ function shade(v: number | null | undefined, typical: number | null): string {
   return TONES[tone][depth]
 }
 
-function latencyTone(v: number | null | undefined): string {
-  if (v === undefined) return "text-muted-foreground"
-  if (v === null || v >= SLOW_MS) return "text-hot"
-  if (v >= MID_MS) return "text-warn"
-  return "[color:color-mix(in_srgb,var(--online)_80%,var(--foreground))]"
-}
-
 function lossTone(loss: number): string {
   if (loss >= 10) return "text-hot"
   if (loss >= 3) return "text-warn"
   return "text-muted-foreground"
 }
-
-const ms = (v: number | null | undefined) => (v === undefined ? "—" : v === null ? "超时" : v < 1 ? "<1 ms" : `${Math.round(v)} ms`)
 
 function hhmm(sec: number): string {
   const d = new Date(sec * 1000)
@@ -315,7 +306,7 @@ function hhmm(sec: number): string {
 /** A probe's row: name, strip, latest, loss. */
 function ProbeRow({ line, hours }: { line: ProbeLine; hours: number }) {
   const step = (hours * 3600) / SLOTS
-  const summary = `最近 ${hours} 小时 · 常态 ${line.typical === null ? "—" : ms(line.typical)}${line.loss > 0 ? ` · 丢包 ${line.loss.toFixed(1)} %` : ""}\n绿 <${MID_MS} ms · 黄 ${MID_MS}–${SLOW_MS} ms · 红 ≥${SLOW_MS} ms / 超时\n颜色越深，比这条线平时越慢`
+  const summary = `最近 ${hours} 小时 · 常态 ${line.typical === null ? "—" : formatMs(line.typical)}${line.loss > 0 ? ` · 丢包 ${line.loss.toFixed(1)} %` : ""}\n绿 <${MID_MS} ms · 黄 ${MID_MS}–${SLOW_MS} ms · 红 ≥${SLOW_MS} ms / 超时\n颜色越深，比这条线平时越慢`
   return (
     <div className="grid grid-cols-[4.25rem_minmax(0,1fr)_4.75rem] items-center gap-2 text-xs">
       <span className="truncate text-muted-foreground transition-colors group-hover/ping:text-foreground" data-tip={`${line.name} · ${summary}`}>{line.name}</span>
@@ -332,14 +323,14 @@ function ProbeRow({ line, hours }: { line: ProbeLine; hours: number }) {
           <span
             key={i}
             className="h-full min-w-0 flex-1 pr-px"
-            data-tip={`${hhmm(line.start + i * step)} · ${v === undefined ? "无数据" : ms(v)}`}
+            data-tip={`${hhmm(line.start + i * step)} · ${v === undefined ? "无数据" : formatMs(v)}`}
           >
             <span className={cn("block h-full w-full rounded-[1px]", shade(v, line.typical))} />
           </span>
         ))}
       </span>
       <span className={cn("tnum text-right whitespace-nowrap", latencyTone(line.latest))} data-tip={summary}>
-        {ms(line.latest)}
+        {formatMs(line.latest)}
         {line.loss >= 1 && <span className={cn("ml-1 text-[10px]", lossTone(line.loss))}>{Math.round(line.loss)}%</span>}
       </span>
     </div>
@@ -420,7 +411,7 @@ export const PingCell = memo(function PingCell({ id, onOpen }: { id: number; onO
   const lines = probeLines(entry?.data, probes, hours)
   const clickable = !!onOpen && lines.length > 0
   const cellTip = lines.length
-    ? `${lines.map((l) => `${l.name} ${ms(l.latest)}${l.loss >= 1 ? ` · 丢包 ${l.loss.toFixed(1)} %` : ""}`).join("\n")}${clickable ? "\n点击查看延迟图表" : ""}`
+    ? `${lines.map((l) => `${l.name} ${formatMs(l.latest)}${l.loss >= 1 ? ` · 丢包 ${l.loss.toFixed(1)} %` : ""}`).join("\n")}${clickable ? "\n点击查看延迟图表" : ""}`
     : undefined
   return (
     <div
@@ -448,7 +439,7 @@ export const PingCell = memo(function PingCell({ id, onOpen }: { id: number; onO
             {lines.map((l, i) => (
               <span key={l.id} className={latencyTone(l.latest)}>
                 {i > 0 && <span className="text-muted-foreground"> · </span>}
-                {l.latest === undefined ? "—" : l.latest === null ? "超时" : l.latest < 1 ? "<1" : Math.round(l.latest)}
+                {l.latest === undefined ? "—" : l.latest === null ? "超时" : msNum(l.latest)}
               </span>
             ))}
             {lines.some((l) => typeof l.latest === "number") && <span className="text-muted-foreground"> ms</span>}
@@ -461,28 +452,3 @@ export const PingCell = memo(function PingCell({ id, onOpen }: { id: number; onO
     </div>
   )
 })
-
-/** Colored inline summary of probe lines, optionally clickable to jump to the latency tab. */
-export function PingSummaryLines({ lines, onClick }: { lines: ProbeLine[]; onClick?: () => void }) {
-  if (!lines.length) return null
-  const content = lines.map((l, i) => (
-    <span key={l.id}>
-      {i > 0 && <span className="text-muted-foreground"> · </span>}
-      <span className="whitespace-nowrap">
-        <span className="text-muted-foreground">{l.name} </span>
-        <span className={latencyTone(l.latest)}>{ms(l.latest)}</span>
-      </span>
-    </span>
-  ))
-  if (!onClick) return <span>{content}</span>
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      data-tip="查看网络延迟图表"
-      className="cursor-pointer rounded-sm text-right outline-none hover:underline hover:decoration-border hover:underline-offset-4 focus-visible:ring-[3px] focus-visible:ring-ring/50"
-    >
-      {content}
-    </button>
-  )
-}

@@ -1,17 +1,18 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react"
 
 import { ChartLeafSkeleton } from "@/components/DetailSkeleton"
+import { InfoIcon } from "@/components/icons"
 import { SegmentedTabs } from "@/components/ui/segmented-tabs"
 import { Skeleton } from "@/components/ui/skeleton"
 import { daysLeft, monthUsage } from "@/components/NodeCard"
 import { LatencyChart, type PingRow } from "@/components/detail/LatencyChart"
 import { ResourceCharts, ResourceSkeleton } from "@/components/detail/ResourceCharts"
 import {
-  CHART_MARGIN, isDense, PALETTE, pct, Placeholder, RING, Swatch, axisWidth, binaryAxis, useNarrow,
+  CHART_MARGIN, PALETTE, Placeholder, RING, axisWidth, binaryAxis, useNarrow,
 } from "@/components/detail/chart"
 import { history, type Node } from "@/lib/api"
-import { PingConfig, PingSummaryLines, probeLines, useNodePing } from "@/components/CardPing"
 import { convert, remaining, type Rates } from "@/lib/cost"
+import { formatMs, latencyTone, msNum, probeStats } from "@/lib/latency"
 import {
   axisTop, bytes, cycle, despike, quarters, rollingMean, cpuName, FOREVER, money, osName, pair,
   RATE_FLOOR, sinceSeen, snugRateAxis, trafficBase, windows, withGaps,
@@ -484,7 +485,7 @@ export function NodeDetail({ node, historyDays, price, rates, primary, tab: cont
           // `Math.round` would render 0.28% and 0.00% as the same badge, and the
           // absence of a badge denotes no loss.
           const loss = data?.loss?.[id] ?? 0
-          return { id, name: data?.probes?.[id] ?? `探测 ${id}`, points, loss }
+          return { id, name: data?.probes?.[id] ?? `探测 ${id}`, points, loss, ...probeStats(points) }
         })
         .filter((s) => s.points.length > 0),
     [data],
@@ -716,8 +717,6 @@ export function NodeDetail({ node, historyDays, price, rates, primary, tab: cont
     () => windowOf(lastPing, shownHours, step, gone),
     [lastPing, shownHours, step, gone],
   )
-  // The chips' swatches follow the lines: dashed only where the lines are.
-  const denseProbes = useMemo(() => isDense(pingRows, latencyWindow, plot), [pingRows, latencyWindow, plot])
 
   // Dimmed for a new node, range, tab or retry only: the key is the same
   // across a refresh, which is redrawn in place.
@@ -736,19 +735,6 @@ export function NodeDetail({ node, historyDays, price, rates, primary, tab: cont
   const billedIn = node.currency.toUpperCase()
   const used = monthUsage(node)
   const tBase = trafficBase(node)
-  // The latest round trip to each chosen probe, a line among the facts; the
-  // same history the node's card draws its strips from (CardPing.tsx).
-  const pingSettings = useContext(PingConfig)
-  const pingEntry = useNodePing(node.id, pingSettings.hours, pingSettings.show)
-  const pingLines = useMemo(
-    () => (pingSettings.show ? probeLines(pingEntry?.data, pingSettings.probes, pingSettings.hours) : []),
-    [pingSettings.show, pingEntry?.data, pingSettings.probes, pingSettings.hours],
-  )
-  const openLatencyTab = useCallback(() => {
-    setTab("latency")
-    area.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
-  }, [setTab])
-  const pingNow = pingLines.length ? <PingSummaryLines lines={pingLines} onClick={openLatencyTab} /> : null
   const expired = days !== null && days < 0
   // The renewal line in parts, each kept whole on a line of its own: wrapped
   // anywhere, "到期" broke across two lines. A part after full-width
@@ -831,7 +817,6 @@ export function NodeDetail({ node, historyDays, price, rates, primary, tab: cont
           ].filter(Boolean).join(" · ")}
         />
         <Fact label="累计流量" value={`↓ ${bytes(node.total_rx, undefined, tBase)} · ↑ ${bytes(node.total_tx, undefined, tBase)}`} />
-        <Fact label="延迟" value={pingNow} />
       </Facts>
       <Facts title={price ? "费用" : "到期"}>
         <Fact
@@ -948,14 +933,14 @@ export function NodeDetail({ node, historyDays, price, rates, primary, tab: cont
       <div ref={content}>
         {!data ? (
           tab === "latency" ? (
-            // Structured Xuan-paper latency leaf & probe chip skeletons.
+            // Structured Xuan-paper probe stat cards & latency leaf skeletons.
             <div className="space-y-3" aria-busy>
-              <ChartLeafSkeleton height={LATENCY_HEIGHT} titleW="w-24" />
-              <div className="flex justify-center gap-2">
-                <Skeleton className="h-7 w-20 rounded-[5px] bg-accent/75" />
-                <Skeleton className="h-7 w-20 rounded-[5px] bg-accent/75" />
-                <Skeleton className="h-7 w-20 rounded-[5px] bg-accent/75" />
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-2.5">
+                {[0, 1, 2].map((i) => (
+                  <Skeleton key={i} className="h-14 w-full rounded-[6px] bg-accent/70" />
+                ))}
               </div>
+              <ChartLeafSkeleton height={LATENCY_HEIGHT} titleW="w-24" />
             </div>
           ) : (
             <ResourceSkeleton />
@@ -979,62 +964,111 @@ export function NodeDetail({ node, historyDays, price, rates, primary, tab: cont
               pingSeries.length === 0 ? (
                 <Placeholder className={LATENCY_HEIGHT}>这段时间没有延迟数据</Placeholder>
               ) : (
-                <div className="space-y-3 rounded-[6px] border border-border/75 bg-background p-3.5 sm:p-4">
-                  <div className={`w-full text-muted-foreground ${LATENCY_HEIGHT}`}>
-                    {shownProbes.length === 0 ? (
-                      <Placeholder className="h-full">没有选中任何探测</Placeholder>
-                    ) : (
-                      <LatencyChart
-                        // A new node or range starts unzoomed.
-                        key={`${node.id}:${shownHours}`}
-                        rows={pingRows}
-                        window={latencyWindow}
-                        plot={plot}
-                        narrow={narrow}
-                        probes={shownProbes}
-                        order={probeOrder}
-                        style={style}
-                        spread={spread}
-                        smooth={smooth}
-                        hours={shownHours}
-                        controls={zoomSlot}
-                      />
-                    )}
+                <div className="space-y-3">
+                  {/* Probe stat cards above the latency leaf: vertical line-color
+                      bar, mean latency, loss & jitter; click to toggle visibility. */}
+                  <div
+                    className={`grid grid-cols-1 gap-2 sm:gap-2.5 ${
+                      pingSeries.length === 1
+                        ? "sm:grid-cols-1"
+                        : pingSeries.length === 2
+                          ? "sm:grid-cols-2"
+                          : pingSeries.length === 4
+                            ? "sm:grid-cols-2 lg:grid-cols-4"
+                            : "sm:grid-cols-3"
+                    }`}
+                  >
+                    {pingSeries.map((s) => {
+                      const shown = !hiddenProbes.includes(s.id)
+                      const lossText = `${s.loss.toFixed(2)}%`
+                      const jitterText = s.jitter === null ? null : s.jitter < 10 ? s.jitter.toFixed(2) : s.jitter.toFixed(1)
+                      const detailTip =
+                        s.avg === null
+                          ? `丢包 ${lossText} · 采样 ${s.samples} 次 · 全部超时`
+                          : [
+                              `均值\t${formatMs(s.avg)}`,
+                              `最新\t${formatMs(s.latest)}`,
+                              `区间\t${msNum(s.min!)} – ${formatMs(s.max)}`,
+                              `P50 / P99\t${msNum(s.p50!)} / ${formatMs(s.p99)}`,
+                              `丢包\t${lossText}`,
+                              `抖动\t${jitterText !== null ? `${jitterText} ms` : "—"}`,
+                              "---",
+                              s.timeouts > 0 ? `采样 ${s.samples} 次 · 超时 ${s.timeouts} 次` : `采样 ${s.samples} 次 · 零超时`,
+                            ].join("\n")
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          aria-pressed={shown}
+                          onClick={() =>
+                            setHiddenProbes((h) => (shown ? [...h, s.id] : h.filter((id) => id !== s.id)))
+                          }
+                          className={`group flex min-w-0 cursor-pointer flex-col gap-1 rounded-[6px] border px-3.5 py-2.5 text-left transition-all ${RING} ${
+                            shown
+                              ? "border-border/75 bg-background hover:border-ring/65 hover:bg-secondary/45"
+                              : "border-dashed border-border/60 bg-background/45 opacity-45 hover:opacity-75"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="flex min-w-0 items-center gap-2">
+                              <span
+                                aria-hidden
+                                className="h-3.5 w-[3px] shrink-0 rounded-full"
+                                style={{ backgroundColor: style(s.id).stroke }}
+                              />
+                              <span className="font-serif-ink truncate text-[13px] font-medium tracking-wide text-foreground">
+                                {s.name}
+                              </span>
+                            </span>
+                            <span
+                              data-tip={detailTip}
+                              data-tip-layout={s.avg === null ? undefined : "ledger"}
+                              data-tip-align="end"
+                              data-tip-fast=""
+                              className="inline-flex shrink-0 items-center text-muted-foreground/60 transition-colors hover:text-foreground group-hover:text-muted-foreground"
+                            >
+                              <InfoIcon className="size-3.5" />
+                            </span>
+                          </div>
+                          <div className="tnum flex items-center gap-1.5 text-xs text-muted-foreground">
+                            <span className={latencyTone(s.avg)}>{formatMs(s.avg)}</span>
+                            <span className="opacity-45">·</span>
+                            <span>{lossText}</span>
+                            {jitterText !== null && (
+                              <>
+                                <span className="opacity-45">·</span>
+                                <span>±{jitterText} ms</span>
+                              </>
+                            )}
+                          </div>
+                        </button>
+                      )
+                    })}
                   </div>
 
-                  {/* Under the chart: what it covers is picked at the top, what
-                      is drawn in it is picked here. */}
-                  {(pingSeries.length > 1 || pingSeries.some((s) => s.loss > 0)) && (
-                    <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
-                      {pingSeries.map((s) => {
-                        const shown = !hiddenProbes.includes(s.id)
-                        return (
-                          <button
-                            key={s.id}
-                            type="button"
-                            aria-pressed={shown}
-                            onClick={() =>
-                              setHiddenProbes((h) => (shown ? [...h, s.id] : h.filter((id) => id !== s.id)))
-                            }
-                            className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-[5px] border bg-card px-2.5 text-xs transition-all hover:bg-secondary/70 sm:min-h-7 ${RING} ${
-                              shown ? "border-border text-foreground" : "opacity-40"
-                            }`}
-                          >
-                            {/* The swatch carries the same colour and dash as the line. */}
-                            <Swatch color={style(s.id).stroke} dash={denseProbes ? undefined : style(s.id).dash} />
-                            {s.name}
-                            {/* The line is only what answered, so a probe dropping
-                                half its packets draws like a healthy one. */}
-                            {s.loss > 0 && (
-                              <span className="tnum opacity-60">
-                                丢 {pct(s.loss < 1 ? "<1" : Math.round(s.loss))}
-                              </span>
-                            )}
-                          </button>
-                        )
-                      })}
+                  <div className="rounded-[6px] border border-border/75 bg-background p-3.5 sm:p-4">
+                    <div className={`w-full text-muted-foreground ${LATENCY_HEIGHT}`}>
+                      {shownProbes.length === 0 ? (
+                        <Placeholder className="h-full">没有选中任何探测</Placeholder>
+                      ) : (
+                        <LatencyChart
+                          // A new node or range starts unzoomed.
+                          key={`${node.id}:${shownHours}`}
+                          rows={pingRows}
+                          window={latencyWindow}
+                          plot={plot}
+                          narrow={narrow}
+                          probes={shownProbes}
+                          order={probeOrder}
+                          style={style}
+                          spread={spread}
+                          smooth={smooth}
+                          hours={shownHours}
+                          controls={zoomSlot}
+                        />
+                      )}
                     </div>
-                  )}
+                  </div>
                 </div>
               )
             ) : data.metrics.length === 0 ? (

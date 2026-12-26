@@ -1,5 +1,5 @@
 // The latency strip's colour and depth (latency.ts). Run with `npm test`.
-import { blockTier } from "./latency.ts"
+import { blockTier, formatMs, msNum, probeStats } from "./latency.ts"
 
 let failed = 0
 function eq(got: unknown, want: unknown, what: string) {
@@ -29,6 +29,23 @@ eq(blockTier(260, 255), { tone: "hot", depth: 0 }, "常态就在 250 ms 以上")
 eq(blockTier(null, 105), { tone: "timeout", depth: 2 }, "超时")
 eq(blockTier(undefined, 105), { tone: "none", depth: 0 }, "无数据")
 eq(blockTier(120, null), { tone: "warn", depth: 0 }, "没有常态可比")
+
+eq(msNum(0.4), "<1", "小于 1 ms 记作 <1")
+eq(msNum(12.6), "13", "毫秒四舍五入")
+eq(formatMs(undefined), "—", "无数据")
+eq(formatMs(null), "超时", "超时")
+eq(formatMs(0.3), "<1 ms", "亚毫秒带单位")
+
+eq(
+  probeStats([{ latency: 10 }, { latency: 20 }, { latency: null }, { latency: 30 }]),
+  { latest: 30, min: 10, max: 30, avg: 20, p50: 20, p99: 20, jitter: 10, samples: 4, timeouts: 1 },
+  "混合正常样本与超时的统计",
+)
+eq(
+  probeStats([{ latency: null }, { latency: null }]),
+  { latest: null, min: null, max: null, avg: null, p50: null, p99: null, jitter: null, samples: 2, timeouts: 2 },
+  "全部超时统计",
+)
 
 if (failed) {
   console.error(`
