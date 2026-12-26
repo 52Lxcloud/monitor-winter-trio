@@ -5,7 +5,7 @@ import { Country, daysLeft, deployed, monthUsage } from "@/components/NodeCard"
 import { Card } from "@/components/ui/card"
 import type { Node } from "@/lib/api"
 import { convert, remaining, type Rates } from "@/lib/cost"
-import { bytes, cycle, FOREVER, money, pct as formatPct, percent, rate, sinceSeen, trafficBase, uptime } from "@/lib/format"
+import { bytes, cycle, FOREVER, loadAvg, money, pct as formatPct, percent, rate, sinceSeen, trafficBase, uptime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 // One grid for the heading and every row, so the columns line up. Each
@@ -129,7 +129,7 @@ const Row = memo(function Row({ n, price, ping, rates, primary, onOpen }: {
           {n.online ? (m ? uptime(m.uptime) : "") : deployed(n) && sinceSeen(n) >= 60 ? uptime(sinceSeen(n)) : ""}
         </div>
       </div>
-      <Bar pct={m ? m.cpu : null} foot={m ? m.load.map((x) => x.toFixed(2)).join(" ") : undefined} />
+      <Bar pct={m ? m.cpu : null} foot={m ? loadAvg(m.load) : undefined} />
       <Bar pct={m ? percent(m.mem_used, m.mem_total) : null} foot={m ? bytes(m.mem_total) : undefined} />
       <Bar pct={m ? percent(m.disk_used, m.disk_total) : null} foot={m ? bytes(m.disk_total) : undefined} />
       <div className="tnum min-w-0 text-xs">

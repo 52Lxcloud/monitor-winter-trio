@@ -13,7 +13,7 @@ import { Meter } from "@/components/Meter"
 import { TRAFFIC_WARN } from "@/lib/filter"
 import type { Node } from "@/lib/api"
 import { convert, remaining, type Rates } from "@/lib/cost"
-import { bytes, cycle, daysUntil, FOREVER, money, osName, pair, percent, rate, sinceSeen, trafficBase, uptime } from "@/lib/format"
+import { bytes, cycle, daysUntil, FOREVER, loadAvg, money, osName, pair, percent, rate, sinceSeen, trafficBase, uptime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 // Matched against the whole release name, since "Red Hat Enterprise Linux" and
@@ -367,7 +367,7 @@ export const NodeCard = memo(function NodeCard({ node, price, remarks, rates, pr
             <Meter
               label={`CPU ${node.cpu_cores} 核`}
               pct={m ? m.cpu : null}
-              foot={m ? `负载 ${m.load.map((n) => n.toFixed(2)).join(" ")}` : "—"}
+              foot={m ? loadAvg(m.load) : "—"}
             />
             <Meter
               label="内存"
@@ -505,7 +505,7 @@ export function NodeHead({ node, onBack }: { node: Node; onBack: () => void }) {
                 label={<span className="font-serif-ink tracking-wider">CPU</span>}
                 pct={m.cpu}
                 warn={75}
-                foot={`负载 ${m.load.map((n) => n.toFixed(2)).join(" / ")}`}
+                foot={loadAvg(m.load)}
               />
             </div>
 

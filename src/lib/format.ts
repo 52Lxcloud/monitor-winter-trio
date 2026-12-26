@@ -56,6 +56,11 @@ export function rate(n: number): string {
   return `${bytes(n, 1)}/s`
 }
 
+/** 1 / 5 / 15-minute load averages formatted uniformly as `0.36 / 0.35 / 0.35`. */
+export function loadAvg(values: readonly number[]): string {
+  return values.map((n) => n.toFixed(2)).join(" / ")
+}
+
 /** Not capped: a plan used past its quota reads as 209%, not 100%. */
 export function percent(used: number, total: number): number {
   return total > 0 ? (used / total) * 100 : 0

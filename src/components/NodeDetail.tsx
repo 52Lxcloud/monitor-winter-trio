@@ -14,7 +14,7 @@ import { history, type Node } from "@/lib/api"
 import { convert, remaining, type Rates } from "@/lib/cost"
 import { formatMs, latencyTone, msNum, probeStats } from "@/lib/latency"
 import {
-  axisTop, bytes, cycle, despike, quarters, rollingMean, cpuName, FOREVER, money, osName, pair,
+  axisTop, bytes, cycle, despike, loadAvg, quarters, rollingMean, cpuName, FOREVER, money, osName, pair,
   RATE_FLOOR, sinceSeen, snugRateAxis, trafficBase, windows, withGaps,
 } from "@/lib/format"
 
@@ -799,7 +799,7 @@ export function NodeDetail({ node, historyDays, price, rates, primary, tab: cont
           label="架构"
           value={parts(node.arch, node.virt !== "none" ? node.virt : "")}
         />
-        <Fact label="负载" value={m ? m.load.map((n) => n.toFixed(2)).join(" · ") : null} />
+        <Fact label="负载" value={m ? loadAvg(m.load) : null} />
         <Fact
           label="Swap / 连接"
           value={
