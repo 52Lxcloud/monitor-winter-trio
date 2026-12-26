@@ -815,10 +815,11 @@ export function NodeDetail({ node, historyDays, price, rates, primary, tab: cont
         <Fact label="今日流量" value={`↓ ${bytes(node.day_rx, undefined, tBase)} · ↑ ${bytes(node.day_tx, undefined, tBase)}`} />
         <Fact
           label="本期流量"
-          value={[
-            node.traffic_limit > 0 ? pair(used, node.traffic_limit, tBase) : `${bytes(used, undefined, tBase)} · ${FOREVER}`,
-            node.traffic_limit > 0 ? (TRAFFIC_MODES[node.traffic_mode] ?? "") : "",
-          ].filter(Boolean).join(" · ")}
+          value={parts(
+            node.traffic_limit > 0 ? pair(used, node.traffic_limit, tBase) : bytes(used, undefined, tBase),
+            node.traffic_limit > 0 ? TRAFFIC_MODES[node.traffic_mode] : FOREVER,
+            node.traffic_reset_day > 0 ? `每月 ${node.traffic_reset_day} 日重置` : "",
+          )}
         />
         <Fact label="累计流量" value={`↓ ${bytes(node.total_rx, undefined, tBase)} · ↑ ${bytes(node.total_tx, undefined, tBase)}`} />
       </Facts>
