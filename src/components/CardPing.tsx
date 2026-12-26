@@ -1,7 +1,7 @@
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import { history } from "@/lib/api"
-import { blockTier, formatMs, latencyTone, MID_MS, msNum, SLOW_MS } from "@/lib/latency"
+import { blockTier, formatMs, latencyTone, msNum } from "@/lib/latency"
 import { cn } from "@/lib/utils"
 
 /**
@@ -15,8 +15,8 @@ import { cn } from "@/lib/utils"
  * minute, and shared by the card and the page.
  */
 
-type PingPoint = { task_id: number; ts: number; latency: number | null; loss?: number }
-type PingData = { ping?: PingPoint[]; probes?: Record<string, string>; loss?: Record<string, number> }
+type PingPoint = { task_id: number; ts: number; latency: number | null }
+type PingData = { ping?: PingPoint[]; probes?: Record<string, string> }
 
 export type PingSettings = { show: boolean; probes: string; hours: number }
 export const PingConfig = createContext<PingSettings>({ show: false, probes: "", hours: 1 })
@@ -217,7 +217,6 @@ type ProbeLine = {
   name: string
   /** Latest round trip in ms, null for a timeout, undefined when no samples exist in the window. */
   latest: number | null | undefined
-  loss: number
   /** One block per slot: its median, null for a timeout, undefined for no data. */
   slots: (number | null | undefined)[]
   /** Window start timestamp in unix seconds, for per-slot tooltips. */
@@ -269,7 +268,6 @@ function probeLines(data: PingData | null | undefined, wanted: string, hours: nu
       id,
       name,
       latest: last ? last.latency : undefined,
-      loss: data.loss?.[id] ?? 0,
       slots,
       start,
       typical: median(answered),
@@ -292,32 +290,25 @@ function shade(v: number | null | undefined, typical: number | null): string {
   return TONES[tone][depth]
 }
 
-function lossTone(loss: number): string {
-  if (loss >= 10) return "text-hot"
-  if (loss >= 3) return "text-warn"
-  return "text-muted-foreground"
-}
-
 function hhmm(sec: number): string {
   const d = new Date(sec * 1000)
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
 }
 
-/** A probe's row: name, strip, latest, loss. */
+/** A probe's row: name, strip, latest. */
 function ProbeRow({ line, hours }: { line: ProbeLine; hours: number }) {
   const step = (hours * 3600) / SLOTS
-  const summary = `最近 ${hours} 小时 · 常态 ${line.typical === null ? "—" : formatMs(line.typical)}${line.loss > 0 ? ` · 丢包 ${line.loss.toFixed(1)} %` : ""}\n绿 <${MID_MS} ms · 黄 ${MID_MS}–${SLOW_MS} ms · 红 ≥${SLOW_MS} ms / 超时\n颜色越深，比这条线平时越慢`
   return (
-    <div className="grid grid-cols-[4.25rem_minmax(0,1fr)_4.75rem] items-center gap-2 text-xs">
-      <span className="truncate text-muted-foreground transition-colors group-hover/ping:text-foreground" data-tip={`${line.name} · ${summary}`}>{line.name}</span>
+    <div className="group/row -mx-1.5 grid grid-cols-[4.25rem_minmax(0,1fr)_3.5rem] items-center gap-2 rounded-[4px] px-1.5 py-0.5 text-xs transition-colors hover:bg-secondary/60">
+      <span className="truncate text-muted-foreground transition-colors group-hover/row:text-foreground">{line.name}</span>
       {/* No hint of its own, and no gaps to fall into: each slot wraps the 1 px
           hairline after it as padding around the painted bar, so all 30 bars
           keep identical width and corners while a pointer sweeping across goes
-          slot to slot with zero long-summary flashes in between. */}
+          slot to slot cleanly. */}
       <span
         className="-mr-px flex h-2.5 min-w-0"
         role="img"
-        aria-label={`${line.name} 最近 ${hours} 小时延迟，绿顺畅、黄偏高、红较慢或超时，颜色越深比平时越慢`}
+        aria-label={`${line.name} 最近 ${hours} 小时延迟`}
       >
         {line.slots.map((v, i) => (
           <span
@@ -329,9 +320,8 @@ function ProbeRow({ line, hours }: { line: ProbeLine; hours: number }) {
           </span>
         ))}
       </span>
-      <span className={cn("tnum text-right whitespace-nowrap", latencyTone(line.latest))} data-tip={summary}>
+      <span className={cn("tnum text-right whitespace-nowrap", latencyTone(line.latest))}>
         {formatMs(line.latest)}
-        {line.loss >= 1 && <span className={cn("ml-1 text-[10px]", lossTone(line.loss))}>{Math.round(line.loss)}%</span>}
       </span>
     </div>
   )
@@ -375,14 +365,14 @@ export const CardPing = memo(function CardPing({ id, onOpen }: { id: number; onO
           }
         } : undefined}
         className={cn(
-          "space-y-1.5 rounded-md pt-1",
-          clickable && "group/ping -mx-1.5 -mb-1 cursor-pointer px-1.5 pb-1 transition-colors outline-none hover:bg-secondary/50 focus-visible:ring-[3px] focus-visible:ring-ring/50",
+          "space-y-0.5 rounded-md pt-0.5",
+          clickable && "cursor-pointer outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
         )}
       >
         {lines.length
           ? lines.map((l) => <ProbeRow key={l.id} line={l} hours={hours} />)
           : [0, 1, 2].map((i) => (
-              <div key={i} className="grid grid-cols-[4.25rem_minmax(0,1fr)_4.75rem] items-center gap-2" aria-hidden>
+              <div key={i} className="grid grid-cols-[4.25rem_minmax(0,1fr)_3.5rem] items-center gap-2 py-0.5" aria-hidden>
                 <span className="h-2.5 rounded bg-muted" />
                 <span className="h-2.5 rounded bg-muted/60" />
                 <span className="h-2.5 rounded bg-muted" />
@@ -411,7 +401,7 @@ export const PingCell = memo(function PingCell({ id, onOpen }: { id: number; onO
   const lines = probeLines(entry?.data, probes, hours)
   const clickable = !!onOpen && lines.length > 0
   const cellTip = lines.length
-    ? `${lines.map((l) => `${l.name} ${formatMs(l.latest)}${l.loss >= 1 ? ` · 丢包 ${l.loss.toFixed(1)} %` : ""}`).join("\n")}${clickable ? "\n点击查看延迟图表" : ""}`
+    ? `${lines.map((l) => `${l.name} ${formatMs(l.latest)}`).join("\n")}${clickable ? "\n点击查看延迟图表" : ""}`
     : undefined
   return (
     <div
