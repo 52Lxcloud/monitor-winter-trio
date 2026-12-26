@@ -502,7 +502,7 @@ export default function App() {
         )}
 
         {open !== null ? (
-          selected ? <NodeHead node={selected} remarkTags={settings.remark_tags} onBack={() => go(null)} /> : !nodes ? <NodeHeadSkeleton /> : <div className="h-28" />
+          selected ? <NodeHead node={selected} authed={me.authed} remarkTags={settings.remark_tags} onBack={() => go(null)} /> : !nodes ? <NodeHeadSkeleton /> : <div className="h-28" />
         ) : !nodes || !config ? (
           <div className="h-[22rem]" />
         ) : (

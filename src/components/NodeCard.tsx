@@ -480,7 +480,7 @@ export const NodeCard = memo(function NodeCard({ node, price, remarks, remarkTag
  * A node's name, live vitals and state at the head of its detail page: sits
  * directly over the active 岁寒三友 ink-wash painting with soft paper halos.
  */
-export function NodeHead({ node, remarkTags, onBack }: { node: Node; remarkTags: boolean; onBack: () => void }) {
+export function NodeHead({ node, authed, remarkTags, onBack }: { node: Node; authed: boolean; remarkTags: boolean; onBack: () => void }) {
   const m = node.online ? node.metrics : null
   const memPct = m && node.mem_total > 0 ? percent(m.mem_used, node.mem_total) : null
   const diskPct = m && node.disk_total > 0 ? percent(m.disk_used, node.disk_total) : null
@@ -488,7 +488,7 @@ export function NodeHead({ node, remarkTags, onBack }: { node: Node; remarkTags:
     osName(node.os),
     node.virt !== "none" ? node.virt : "",
     node.arch,
-    node.agent_version ? `agent ${node.agent_version}` : "",
+    authed && node.agent_version ? `agent ${node.agent_version}` : "",
   ].filter(Boolean)
   const tags = remarkTags ? parseTags(node.public_remark) : []
 
