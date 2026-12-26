@@ -88,9 +88,9 @@ function Figure({ text, className }: { text: string; className?: string }) {
 }
 
 /** One figure of the row beneath: a label, the figure, and a quieter line under it. */
-function Stat({ label, children, foot, wide = false, row = false }: { label: string; children: React.ReactNode; foot?: React.ReactNode; wide?: boolean; row?: boolean }) {
+function Stat({ label, children, foot, wide = false }: { label: string; children: React.ReactNode; foot?: React.ReactNode; wide?: boolean }) {
   return (
-    <div className={cn("min-w-0 sm:min-w-[8.25rem] sm:border-l sm:pl-5 sm:first:border-l-0 sm:first:pl-0", wide ? "col-span-2 sm:flex-[1.5]" : row ? "col-span-2 sm:flex-1" : "sm:flex-1")}>
+    <div className={cn("min-w-0 sm:border-l sm:pl-6 sm:first:border-l-0 sm:first:pl-0", wide && "col-span-2 sm:col-span-1")}>
       <dt className="font-serif-ink text-xs tracking-wider text-muted-foreground">{label}</dt>
       <dd className="mt-1 text-lg/tight font-medium sm:mt-1.5">{children}</dd>
       {foot && <dd className="tnum mt-1 truncate text-xs text-muted-foreground">{foot}</dd>}
@@ -173,12 +173,6 @@ function Overview({ nodes, scope, region, onRegion, showRegions, cost, rates, pr
     const amount = remaining(n, daysLeft(n))
     return amount === null ? [] : [{ amount, currency: n.currency }]
   }), rates)
-  const next = nodes
-    .flatMap((n) => {
-      const days = daysLeft(n)
-      return days === null ? [] : [{ node: n, days }]
-    })
-    .sort((a, b) => a.days - b.days)[0]
 
   const spent = inOrder({ cny: spend.cny, usd: spend.usd, primary })
   const kept = inOrder({ cny: left.cny, usd: left.usd, primary })
@@ -249,45 +243,32 @@ function Overview({ nodes, scope, region, onRegion, showRegions, cost, rates, pr
       {/* Ink-brush fading hairline separating live speeds from fleet ledger stats */}
       <hr className="ink-divider mt-6 sm:mt-7" />
 
-      <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 sm:mt-6 sm:flex sm:flex-wrap sm:gap-y-6 lg:max-xl:grid lg:max-xl:grid-cols-2 lg:max-xl:gap-x-8 [&>*]:lg:max-xl:col-span-1 [&>*]:lg:max-xl:border-l-0 [&>*]:lg:max-xl:pl-0">
-        <Stat wide label="今日流量" foot={`累计 ↓${bytes(add((n) => n.total_rx))} ↑${bytes(add((n) => n.total_tx))}`}>
-          <span className="tnum whitespace-nowrap">↓ {bytes(add((n) => n.day_rx))}</span>
-          <span className="tnum ml-3 whitespace-nowrap text-muted-foreground">↑ {bytes(add((n) => n.day_tx))}</span>
+      <dl
+        className={cn(
+          "mt-5 grid grid-cols-2 gap-x-6 gap-y-4 sm:mt-6 sm:gap-x-0 sm:gap-y-5",
+          cost && "sm:grid-cols-[14.5rem_10rem_10rem] lg:max-xl:grid-cols-2 lg:max-xl:gap-x-8 [&>*]:lg:max-xl:border-l-0 [&>*]:lg:max-xl:pl-0 [&>*:first-child]:lg:max-xl:col-span-2",
+        )}
+      >
+        <Stat wide label="今日流量" foot={`累计 ↓ ${bytes(add((n) => n.total_rx))} · ↑ ${bytes(add((n) => n.total_tx))}`}>
+          <span className="tnum whitespace-nowrap">
+            <span className="mr-1 text-sm font-normal text-muted-foreground">↓</span>
+            {bytes(add((n) => n.day_rx))}
+          </span>
+          <span className="tnum ml-3.5 whitespace-nowrap text-muted-foreground">
+            <span className="mr-1 text-sm font-normal">↑</span>
+            {bytes(add((n) => n.day_tx))}
+          </span>
         </Stat>
         {cost && (
           <Stat label="月均支出" foot={spend.count ? spent.second : "还没有填写价格"}>
-            <span className="tnum">{spend.count ? spent.first : "—"}</span>
+            <span className="tnum whitespace-nowrap">{spend.count ? spent.first : "—"}</span>
           </Stat>
         )}
         {cost && (
           <Stat label="剩余价值" foot={left.count ? kept.second : "没有可折算的"}>
-            <span className="tnum">{left.count ? kept.first : "—"}</span>
+            <span className="tnum whitespace-nowrap">{left.count ? kept.first : "—"}</span>
           </Stat>
         )}
-        <Stat
-          row
-          label="最近到期"
-          foot={
-            next ? (
-              <span className={next.days < 0 ? "text-hot" : next.days <= 7 ? "text-warn" : undefined}>
-                {next.days < 0 ? `已过期 ${-next.days} 天` : next.days === 0 ? "今天到期" : `${next.days} 天后`}
-              </span>
-            ) : "都没有到期日"
-          }
-        >
-          {next && onOpen ? (
-            <button
-              type="button"
-              onClick={() => onOpen(next.node.id)}
-              className="block max-w-full cursor-pointer truncate text-left underline-offset-4 hover:underline"
-              data-tip={`查看 ${next.node.name} 详情`}
-            >
-              {next.node.name}
-            </button>
-          ) : (
-            <span className="block truncate" data-tip={next?.node.name} data-tip-overflow="">{next ? next.node.name : "—"}</span>
-          )}
-        </Stat>
       </dl>
 
       {cost && (spend.count > 0 || left.count > 0) && (
