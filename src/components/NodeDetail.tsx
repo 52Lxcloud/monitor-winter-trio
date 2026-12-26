@@ -797,7 +797,7 @@ export function NodeDetail({ node, historyDays, price, rates, primary, tab: cont
         <Fact label="内存 / 硬盘" value={`${bytes(node.mem_total)} / ${bytes(node.disk_total)}`} />
         <Fact
           label="架构"
-          value={parts(node.arch, node.virt !== "none" ? node.virt : "", m ? `${m.procs} 进程` : "")}
+          value={parts(node.arch, node.virt !== "none" ? node.virt : "")}
         />
         <Fact label="负载" value={m ? m.load.map((n) => n.toFixed(2)).join(" · ") : null} />
         <Fact
